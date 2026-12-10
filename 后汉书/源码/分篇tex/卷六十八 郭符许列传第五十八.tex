@@ -1,0 +1,210 @@
+\documentclass{zhvt-classic}
+
+% 使用本地源流明体（GenRyuMin2 TW）按文件路径加载，不依赖系统字体名
+% 版框（内框／界栏／书口侧栏／鱼尾）改用与版心印章同一印泥棕色：
+%   印章图片 yshs.png 实色 = RGB(135,68,52) = HTML 874434
+\usepackage{xcolor}
+\usepackage{tikz}
+% xcolor 与 l3color 是两套色彩注册表，需各注册同名 sealbrown：
+%   xcolor 版 → 供 TikZ/pgf 的 fill= 读取；
+%   L3 版     → 供 cls 版框 \color_stroke:n 读取。
+\definecolor{sealbrown}{HTML}{874434}
+\ExplSyntaxOn
+\color_set:nnn { sealbrown } { HTML } { 874434 }
+\ExplSyntaxOff
+
+\zhvtset{
+  grid color       = sealbrown,
+  main font        = GenRyuMin2TW-SB,
+  main font path   = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+jiazhu font      = GenRyuMin2TW-M,
+  jiazhu font path = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+  % 页码框容纳 4 字：正常页「九十七」+前置空 1 格=4 行恰好；
+  % 100+ 页「一百零一」共 5 行超出，末字「一/二/三」被框裁掉（2026-10-04 实测），故放宽到 5
+  shukou page number chars = 5,
+  % 书口书名框高从默认 6 字减到 4 字，把省出的 2 字高拨给 chapter 框，
+  % 使 6 字书名+卷名放进 9 字高的 chapter 框后不再压线（2026-10-05）
+  shukou title chars = 4,
+}
+
+\title{后汉书}[郭符许列传]
+\author{南朝宋·范晔}
+\maker{闲叟漫记·重製}
+
+% ★ 修正书口卷名位置：chapter 框起始位置改回 cls 默认值，避免全局影响。
+%   只在每个卷首页通过 \juan 命令里的空命令微调该页位置（安全，不会跨页污染）。
+\ExplSyntaxOn
+\AtBeginDocument{
+  \dim_set:Nn \l__zhvt_shukou_chapter_title_start_dim
+    { \l__zhvt_shukou_title_height_dim + \l__zhvt_font_size_dim * 2 }
+  \dim_set:Nn \l__zhvt_shukou_page_number_start_dim
+    { \l__zhvt_shukou_chapter_title_start_dim + \l__zhvt_shukou_chapter_title_height_dim }
+}
+\ExplSyntaxOff
+
+% ★ 述赞样式：题头“索隐述赞”四字用黑体（simhei，与正文宋体/仿宋区分）+ 圆角棕框反白；
+%   正文韵文按最初要求用仿宋（simfang），整体缩小字号（21pt）以便每四句单独成列、居列中。
+%   ⚠ 竖排关键：自定义字体家族必须带 RawFeature={vertical:+vert}（仅 +vert）。
+%      simhei 若加 +vhal 会整体加载失败回退成仿宋；simfang 同理只用 +vert。
+\newCJKfontfamily{\shuzanfont}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simhei.ttf}
+\newCJKfontfamily{\shuzanbody}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simfang.ttf}
+% 圆角方框题头（2026-11-08 三次修正 · 定稿：字不得越框、不得有重影、墨迹真居中）：
+%   ★ 弃用「隐形棕字节点 + 偏移 fill + 白字」三步法：text=sealbrown 的棕字层并非真隐形，
+%     露出框外的部分会在白底上显出淡影，视觉上就是「反白字超出底纹」。
+%   ★ 改用「定尺寸框 + 单层白字」：框 132pt × 38pt（绝对坐标），圆角 4pt。
+%   ★★ 最大陷阱：pymupdf 的 span bbox 是 **advance 字身盒**，而 simhei 竖排替换字形
+%      (vert) 的**实际墨迹相对字身盒整体左偏约 18pt**。只看 bbox 会误判「字在框内」，
+%      实际笔画已被框左边切断。验收必须做像素级墨迹测量（渲染后统计框内白像素）。
+%   ★ 校准结论（像素实测）：白字节点置于 TikZ (0pt, 8.2pt) —— x 方向**不需补偿**
+%      （墨迹水平本就居中，早先的 -19.6/-9.6 是拿字身盒当墨迹造成的过补偿）；
+%      y 方向 +8.2pt 抵消竖排墨迹垂直偏移。实测墨迹心与框心 dx=0.0 dy=0.0，
+%      四边留白 L/R≈21pt、T/B≈8.5pt，且 21pt > 圆角 4pt，绝不切字越框。
+%   页面 /Rotate 90 后，横长框自然成为竖条、四字竖排一列。
+\newcommand{\shuzanhead}[1]{%
+  \begin{tikzpicture}[baseline={(0,2)}]
+    \fill[sealbrown, rounded corners=6pt]
+      (-76pt,-15pt) rectangle (76pt,15pt);
+    \node[text=white, inner sep=0pt, anchor=center] at (0pt,8.2pt)
+      {\shuzanfont\fontsize{23}{23}\selectfont #1};
+  \end{tikzpicture}%
+}
+
+% 缺字符号 □ 声明为 CJK
+\xeCJKDeclareCharClass{CJK}{"25A1}
+\begin{document}
+
+% ★★ 版心（书口）排布覆写：把书名放到鱼尾之下（2026-10-04）
+%
+%   cls 默认版心自上而下：书名（title 静态框，在鱼尾之上）→ 鱼尾 → 篇名（chapter 动态框）→ 页码
+%   本模板改为：          鱼尾（位置不动）→ 书名 → 篇名 → 页码分割线 → 页码
+%
+%   手法：把 cls 放在 title 静态框里的书名，改放进 chapter 动态框（鱼尾之下）；
+%         title 静态框留空。书名取 \l__zhvt_title_str，即 \title{...} 的第一参数，
+%         所以换书时只改 \title，不必在此重复写书名。
+%
+%   ⚠ 三条必须遵守的写法（2026-10-04 实测）：
+%     ① 汉字必须用 \hbox{...} 包住。flowfram 会把框内容装进一个宽 14.4mm（= 一个 line_sep
+%        = 书口栏宽）的纵向 minipage 并按该宽度折行，而整页靠 PDF /Rotate 90 显示、
+%        框内文字本身不变向 —— 不包 \hbox 时「围炉夜话」4 字会被逐字折成 4 行，
+%        在版面上就成了横排 4 字并横向溢出版框。
+%     ② 竖排下**一个 \hbox 就是一整列**。书名与篇名要同处一列，必须放进同一个 \hbox；
+%        分成两个 \hbox 时，后一个会被当成新的一列、甩到隔壁栏去
+%        （实测「序」跑到书口栏外侧 14.4mm 的正文列上）。中间的 \quad 在框内是横向空白，
+%        显示出来正好是书名与篇名之间的纵向间隔。
+%     ③ ★ 内容盒要写成 **与框等宽的定宽盒** `\hbox to \l__zhvt_shukou_chapter_title_height_dim{…\hfil}`。
+%        实测：chapter 框是把内容盒沿纵向**居中**摆放的，内容宽度一变，书名就跟着漂：
+%        自然宽度的 \hbox（书名 38.4mm）落在 x=157.2mm，加篇名后（57.6mm）落在 x=152.4mm，
+%        目录页（无篇名）与正文页的书名就差半格。做成等宽盒后，无论有没有篇名，
+%        内容固定从框顶起排，实测两页均落在 x=142.8mm，不再漂。
+\ExplSyntaxOn
+% 把书口 chapter 框（书名+篇名）起始位置下移 1 字高，避免 4 字卷名顶到鱼尾
+% ⚠ cls 的 \__zhvt_calculate_dimensions: 在 \AtBeginDocument 里执行，会重算该 dim；
+%   必须把覆写挂到 begin document 之后，否则会被二次覆盖（2026-10-05 实测）。
+% (旧方案已移到导言区，直接修改 chapter 框起始位置)
+% 卷标题命令 #1=书口篇名(鱼尾) #2=正文卷名（含卷序，卷名内空格用 ~）
+%
+% ★★ 目录页两项修订（2026-10-05，愚大人指出）★★
+%   ① 页码起点统一对齐：
+%      原状 —— 目录项写成 \par\hspace{4em}卷名\hspace{4em}页码，页码起点 = 卷名实宽 + 4em。
+%      卷名实宽随字数变：「卷一~梁惠王上」6 字 +~、「卷七~离娄上」5 字 +~，
+%      差 1 个字位 → 卷七~卷十 4 条的页码整体比其余 10 条高 27.21pt（一个字），看着上下不齐。
+%      改法 —— 卷名补全角空格（宽 = 1 字 = 27.215pt）补足到 **7 字符位**再写进目录，
+%      14 条页码起点遂全部落在同一条竖线上（起点对齐；末字随页码字数自然参差）。
+%      ⚠ 只对目录里的副本 \l_tmpc_tl 补，正文卷名仍用 \l_tmpa_tl 原样 —— 正文像素不受影响。
+%   ② 卷名整体上移半字位：前导 \hspace 由 4em 改 3.5em。
+%      实测原状目录块在版框内偏下（天头留白 139.6pt / 地脚留白 110.7pt），
+%      上移 0.5em = 13.6pt 后上下基本均分，视觉居中。
+\NewDocumentCommand { \juan } { mm } {
+	\clearpage
+	\tl_set:Nn \l__zhvt_chapter_title_tl { #1 }
+	\tl_set:Nn \l_tmpa_tl { #2 }
+	\tl_set_eq:NN \l_tmpc_tl \l_tmpa_tl
+	\int_step_inline:nn { 7 - \str_count:n { #2 } }
+	  { \tl_put_right:Nn \l_tmpc_tl { 　 } }
+	\tl_set:Nx \l_tmpb_tl { \zhnum { page } }
+	\tl_put_left:Nn \l_tmpb_tl { \hspace { 4em } }
+	\tl_put_left:Nn \l_tmpb_tl { \l_tmpc_tl }
+	\tl_put_left:Nn \l_tmpb_tl { \par \hspace { 3.5em } }
+	\addtocontents { toc } { \l_tmpb_tl }
+	\skip_horizontal:n { \l__zhvt_font_size_dim * 4 }
+	\l_tmpa_tl
+	\par
+	\thispagestyle { empty }
+}
+\cs_set_protected:Npn \__zhvt_set_shukou_content: {
+	% ★ 鱼尾上方留白（title 静态框）嵌入闲叟钤印：
+	%   整页 /Rotate 90，故此处把图用 \rotatebox{90} 转正为竖章；
+	%   尺寸卡在版心条幅内（书内约 7mm 宽 × 33.8mm 高，留余量不压鱼尾）。
+	\setstaticcontents * { title } {
+		\vbox_to_ht:nn { \l__zhvt_baseline_skip_dim } {
+			\vskip 14.2pt
+			\hbox_to_wd:nn { \l__zhvt_shukou_title_height_dim } {
+				\hfil
+				\rotatebox [ origin = c ] { 90 } { \includegraphics [ width = 7mm , height = 33.8mm ] { yshs.png } }
+				\hfil
+			}
+		}
+	}
+% ★ 版心（书口）统一改法（2026-11-16 愚大人定）：18pt＋框内居中＋书口文字同版框色
+%   ① 原 27.2pt 时 7 字长篇名（如「廉颇蔺相如列传」）末字溢出 chapter 框、压住页码；
+%      改 \fontsize{18pt}{18pt}，前后 \hfil 令字串在框内居中（不随篇名字数漂移）。
+%   ② \vbox{\vskip 8.2pt} 定量下移，抵消缩字号后栏宽方向 8.2pt 上偏（像素实测 y 中心 543.3 = 原版）。
+%      ⚠ \raisebox / \vspace* 在 flowfram 框内无效；换字号须同步换补偿：16pt→10.1、19pt→7.4。
+%   ③ chapter 与 page~number 均置 \color{sealbrown}（HTML 874434），与版框／界行同色；正文仍黑。
+%   ⚠ 页码字位、钤印、鱼尾、界行、正文一律未动；五部合订本同此口径。
+	\setdynamiccontents * { chapter }
+	{ \color{sealbrown} \vbox { \vskip 8.2pt \hbox to \l__zhvt_shukou_chapter_title_height_dim
+		{ \hfil \fontsize{18pt}{18pt}\selectfont \l__zhvt_title_str \quad \l__zhvt_chapter_title_tl \hfil } } }
+	\setdynamiccontents * { page~number } { \color{sealbrown} \vbox { \vskip 10.1pt \hbox to \l__zhvt_shukou_page_number_height_dim { \hfil \fontsize{16pt}{16pt}\selectfont \quad \zhnum { page } \hfil } } }
+}
+\__zhvt_set_shukou_content:
+\ExplSyntaxOff
+
+\maketitle
+
+% 单篇，无多卷目录，不渲染目录页
+
+\juan{郭符许列传}{卷六十八~郭符许列传第五十八}
+\hspace*{2em}郭太字林宗。太原界休人也。家世贫贱。早孤。母欲使给事县廷。\\
+\hspace*{2em}林宗曰：﹁大丈夫焉能处斗筲之役乎？﹂遂辞。就成鮧屈伯彦学。三年业毕。博通坟籍。善谈论。美音制。乃游于洛阳。始见河南尹李膺。膺大奇之。遂相友善。于是名震京师。后归乡里。衣冠诸儒送至河上。车数千两。林宗唯与李膺同舟而济。觽宾望之。以为神仙焉。 言县廷。郡廷。朝廷。皆取平均正直也。﹂\\
+\hspace*{2em}司徒黄琼辟。太常赵典举有道。或劝林宗仕进者。对曰：﹁吾夜观干象。昼察人事。天之所废。不可支也。﹂遂并不应。性明知人。好銟训士类。身长八尺。容貌魁伟。曪衣博带。周游郡国。尝于陈梁闲行遇雨。巾一角垫。时人乃故折巾一角。以为﹁林宗巾﹂。其见慕皆如此。或问汝南范滂曰：﹁郭林宗何如人？﹂滂曰：﹁隐不违亲。\\
+\hspace*{2em}贞不绝俗。天子不得臣。诸侯不得友。吾不知其它。﹂后遭母忧。有至孝称。林宗虽善人伦。而不为危言核论。故宦官擅政而不能伤也。\\
+\hspace*{2em}及党事起。知名之士多被其害。唯林宗及汝南袁闳得免焉。遂闭门教授。弟子以千数。\\
+\hspace*{2em}建宁元年。太傅陈蕃。大将军窦武为阉人所害。林宗哭之于野。恸。既而叹曰：\\
+\hspace*{2em}﹁﹁人之云亡。邦国殄瘁﹂。﹁瞻乌爰止。不知于谁之屋﹂耳。﹂\\
+\hspace*{2em}明年春。卒于家。时年四十二。四方之士千余人。皆来会葬。同志者乃共刻石立碑。蔡邕为其文。既而谓涿郡卢植曰：﹁吾为碑铭多矣。皆有臱德。唯郭有道无愧色耳。﹂\\
+\hspace*{2em}其銟拔士人。皆如所鉴。后之好事。或附益增张。故多华辞不经。又类卜相之书。今录其章章效于事者。着之篇末。\\
+\hspace*{2em}左原者。陈留人也。为郡学生。犯法见斥。林宗尝遇诸路。为设酒肴以慰之。\\
+\hspace*{2em}谓曰：﹁昔颜涿聚梁甫之巨盗。段干木晋国之大驵。卒为齐之忠臣。魏之名贤。\\
+\hspace*{2em}蘧瑗。颜回尚不能无过。况其余乎？慎勿恚恨。责躬而已。﹂原纳其言而去。或有讥林宗不绝恶人者。\\
+\hspace*{2em}对曰：﹁人而不仁。疾之以甚。乱也。﹂原后忽更怀忿。结客欲报诸生。其日林宗在学。原愧负前言。因遂罢去。后事露。觽人咸谢服焉。 茅容字季伟。陈留人也。年四十余。耕于野。时与等辈避雨树下。觽皆夷踞相对。容独危坐愈恭。林宗行见之而奇其异。遂与共言。因请寓宿。旦日。容杀鸡为馔。林宗谓为己设。既而以供其母。自以草蔬与客同饭。林宗起拜之曰：﹁卿贤乎哉！﹂因劝令学。卒以成德。\\
+\hspace*{2em}孟敏字叔达。钜鹿杨氏人也。客居太原。荷甑墯地。不顾而去。林宗见而问其意。对曰：﹁甑以破矣。视之何益？﹂林宗以此异之。因劝令游学。十年知名。三公俱辟。并不屈云。\\
+\hspace*{2em}庾乘字世游。颍川鄢陵人也。少给事县廷为门士。林宗见而拔之。劝游学官。遂为诸生佣。后能讲论。自以卑第。每处下坐。诸生博士皆就雠问。由是学中以下坐为贵。后征辟并不起。号曰﹁征君﹂。\\
+\hspace*{2em}宋果字仲乙。扶风人也。性轻悍。憙与人报雠。为郡县所疾。林宗乃训之义方。惧以祸败。果感悔。叩头谢负。遂改节自□。后以烈气闻。辟公府。侍御史。并州刺史。所在能化。\\
+\hspace*{2em}贾淑字子厚。林宗乡人也。虽世有冠冕。而性险害。邑里患之。林宗遭母忧。淑来修吊。既而钜鹿孙威直亦至。威直以林宗贤而受恶人吊。心怪之。不进而去。林宗追而谢之曰：﹁贾子厚诚实凶德。然洗心向善。仲尼不逆互乡。故吾许其进也。﹂\\
+\hspace*{2em}淑闻之。改过自厉。终成善士。乡里有忧患者。淑辄倾身营救。为州闾所称。\\
+\hspace*{2em}后果以论议阿枉败名云。\\
+\hspace*{2em}黄允字子艾。济阴人也。以鉨才知名。林宗见而谓曰：﹁卿有绝人之才。足成伟器。然恐守道不笃。将失之矣。﹂后司徒袁隗欲为从女求姻。见允而叹曰：﹁得貋如是足矣。﹂允闻而黜遣其妻夏侯氏。妇谓姑曰：﹁今当见□。方与黄氏长辞。乞一会亲属。以展离诀之情。﹂于是大集宾客三百余人。妇中坐。攘袂数允隐匿秽恶十五事。言毕。登车而去。允以此废于时。\\
+\hspace*{2em}谢甄字子微。汝南召陵人也。与陈留边让并善谈论。俱有盛名。每共候林宗。未尝不连日达夜。林宗谓门人曰：﹁二子英才有余。而并不入道。惜乎！﹂甄后不拘细行。为时所毁。让以轻侮曹操。操杀之。\\
+\hspace*{2em}王柔字叔优。弟泽。字季道。林宗同郡晋阳县人也。兄弟总角共候林宗。以访才行所宜。林宗曰：﹁叔优当以仕进显。季道当以经术通。然违方改务。亦不能至也。﹂后果如所言。柔为护匈奴中郎将。泽为代郡太守。\\
+\hspace*{2em}又识张孝仲刍牧之中。知范特祖邮置之役。召公子。许伟康并出屠酤。司马子威拔自卒伍。及同郡郭长信。王长文。韩文布。李子政。曹子元。定襄周康子。西河王季然。云中丘季智。郝礼真等六十人。并以成名。\\
+\hspace*{2em}论曰：庄周有言。人情险于山川。以其动静可识。而沉阻难征。故深厚之性。诡于情貌；﹁则哲﹂之鉴。惟帝所难。而林宗雅俗无所失。将其明性特有主乎？然而逊言危行。终亨时晦。恂恂善导。使士慕成名。虽墨。孟之徒。不能绝也。\\
+\hspace*{2em}符融字伟明。陈留浚仪人也。少为都官吏。耻之。委去。后游太学。师事少府李膺。膺风性高简。每见融。辄绝它宾客。听其言论。融幅巾奋褎。谈辞如云。膺每捧手叹息。郭林宗始入京师。时入莫识。融一见嗟服。因以介于李膺。由是知名。 时汉中晋文经。梁国黄子艾。并恃其才智。炫曜上京。卧托养疾。无所通接。\\
+\hspace*{2em}洛中士大夫好事者。承其声名。坐门问疾。犹不得见。三公所辟召者。辄以询访之。随所臧否。以为与夺。融察其非真。乃到太学。并见李膺曰：﹁二子行业无闻。以豪桀自置。遂使公卿问疾。王臣坐门。融恐其小道破义。空誉违实。特宜察焉。﹂膺然之。\\
+\hspace*{2em}二人自是名论渐衰。宾徒稍省。旬日之闲。臱叹逃去。后果为轻薄子。并以罪废□。\\
+\hspace*{2em}融益以知名。州郡礼请。举孝廉。公府连辟。皆不应。太守冯岱有名称。到官。请融相见。融一往。荐达郡士范冉。韩卓。孔□等三人。因辞病自绝。会有党事。亦遭禁锢。\\
+\hspace*{2em}腊日。奴窃食祭其先。卓义其心。即日免之。﹂\\
+\hspace*{2em}妻亡。贫无殡敛。乡人欲为具棺服。融不肯受。曰：﹁古之亡者。□之中野。\\
+\hspace*{2em}唯妻子可以行志。但即土埋藏而已。﹂\\
+\hspace*{2em}融同郡田盛。字仲向。与郭林宗同好。亦名知人。优游不仕。并以寿终。\\
+\hspace*{2em}许劭字子将。汝南平舆人也。少峻名节。好人伦。多所赏识。若樊子昭。和阳士者。并显名于世。故天下言拔士者。咸称许。郭。\\
+\hspace*{2em}初为郡功曹。太守徐璆甚敬之。府中闻子将为吏。莫不改操饰行。同郡袁绍。公族豪侠。去濮阳令归。车徒甚盛。将入郡界。乃谢遣宾客。曰：﹁吾舆服岂可使许子将见。﹂遂以单车归家。\\
+\hspace*{2em}劭尝到颍川。多长者之游。唯不候陈寔。又陈蕃丧妻还葬。乡人毕至。而劭独不往。或问其故。劭曰：﹁太后道广。广则难周；仲举性峻。峻则少通。故不造也。﹂其多所裁量若此。\\
+\hspace*{2em}曹操微时。常卑辞厚礼。求为己目。劭鄙其人而不肯对。操乃伺隙胁劭。劭不得已。曰：﹁君清平之奸贼。乱世之英雄。﹂操大悦而去。\\
+\hspace*{2em}劭从祖敬。敬子训。训子相。并为三公。相以能谄事宦官。故自致台司封侯。数遣请劭。劭恶其薄行。终不候之。\\
+\hspace*{2em}劭邑人李逵。壮直有高气。劭初善之。而后为隙。又与从兄靖不睦。时议以此少之。初。劭与靖俱有高名。好共核论乡党人物。每月辄更其品题。故汝南俗有﹁月旦评﹂焉。\\
+\hspace*{2em}司空杨彪辟。举方正。敦朴。征。皆不就。或劝劭仕。对曰：﹁方今小人道长。王室将乱。吾欲避地淮海。以全老幼。﹂乃南到广陵。徐州刺史陶谦礼之甚厚。\\
+\hspace*{2em}劭不自安。告其徒曰：﹁陶恭祖外慕声名。内非真正。待吾虽厚。其埶必薄。不如去之。﹂遂复投扬州刺史刘繇于曲阿。其后陶谦果捕诸寓士。及孙策平吴。劭与繇南奔豫章而卒。时年四十六。\\
+\hspace*{2em}兄虔亦知名。汝南人称平舆渊有二龙焉。\\
+\hspace*{2em}赞曰：林宗怀宝。识深甄藻。明发周流。永言时道。符融鉴真。子将人伦。守节好耻。并亦逡巡。\par
+\end{document}

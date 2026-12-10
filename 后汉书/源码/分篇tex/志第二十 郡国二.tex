@@ -1,0 +1,259 @@
+\documentclass{zhvt-classic}
+
+% 使用本地源流明体（GenRyuMin2 TW）按文件路径加载，不依赖系统字体名
+% 版框（内框／界栏／书口侧栏／鱼尾）改用与版心印章同一印泥棕色：
+%   印章图片 yshs.png 实色 = RGB(135,68,52) = HTML 874434
+\usepackage{xcolor}
+\usepackage{tikz}
+% xcolor 与 l3color 是两套色彩注册表，需各注册同名 sealbrown：
+%   xcolor 版 → 供 TikZ/pgf 的 fill= 读取；
+%   L3 版     → 供 cls 版框 \color_stroke:n 读取。
+\definecolor{sealbrown}{HTML}{874434}
+\ExplSyntaxOn
+\color_set:nnn { sealbrown } { HTML } { 874434 }
+\ExplSyntaxOff
+
+\zhvtset{
+  grid color       = sealbrown,
+  main font        = GenRyuMin2TW-SB,
+  main font path   = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+jiazhu font      = GenRyuMin2TW-M,
+  jiazhu font path = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+  % 页码框容纳 4 字：正常页「九十七」+前置空 1 格=4 行恰好；
+  % 100+ 页「一百零一」共 5 行超出，末字「一/二/三」被框裁掉（2026-10-04 实测），故放宽到 5
+  shukou page number chars = 5,
+  % 书口书名框高从默认 6 字减到 4 字，把省出的 2 字高拨给 chapter 框，
+  % 使 6 字书名+卷名放进 9 字高的 chapter 框后不再压线（2026-10-05）
+  shukou title chars = 4,
+}
+
+\title{后汉书}[郡国二]
+\author{南朝宋·范晔}
+\maker{闲叟漫记·重製}
+
+% ★ 修正书口卷名位置：chapter 框起始位置改回 cls 默认值，避免全局影响。
+%   只在每个卷首页通过 \juan 命令里的空命令微调该页位置（安全，不会跨页污染）。
+\ExplSyntaxOn
+\AtBeginDocument{
+  \dim_set:Nn \l__zhvt_shukou_chapter_title_start_dim
+    { \l__zhvt_shukou_title_height_dim + \l__zhvt_font_size_dim * 2 }
+  \dim_set:Nn \l__zhvt_shukou_page_number_start_dim
+    { \l__zhvt_shukou_chapter_title_start_dim + \l__zhvt_shukou_chapter_title_height_dim }
+}
+\ExplSyntaxOff
+
+% ★ 述赞样式：题头“索隐述赞”四字用黑体（simhei，与正文宋体/仿宋区分）+ 圆角棕框反白；
+%   正文韵文按最初要求用仿宋（simfang），整体缩小字号（21pt）以便每四句单独成列、居列中。
+%   ⚠ 竖排关键：自定义字体家族必须带 RawFeature={vertical:+vert}（仅 +vert）。
+%      simhei 若加 +vhal 会整体加载失败回退成仿宋；simfang 同理只用 +vert。
+\newCJKfontfamily{\shuzanfont}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simhei.ttf}
+\newCJKfontfamily{\shuzanbody}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simfang.ttf}
+% 圆角方框题头（2026-11-08 三次修正 · 定稿：字不得越框、不得有重影、墨迹真居中）：
+%   ★ 弃用「隐形棕字节点 + 偏移 fill + 白字」三步法：text=sealbrown 的棕字层并非真隐形，
+%     露出框外的部分会在白底上显出淡影，视觉上就是「反白字超出底纹」。
+%   ★ 改用「定尺寸框 + 单层白字」：框 132pt × 38pt（绝对坐标），圆角 4pt。
+%   ★★ 最大陷阱：pymupdf 的 span bbox 是 **advance 字身盒**，而 simhei 竖排替换字形
+%      (vert) 的**实际墨迹相对字身盒整体左偏约 18pt**。只看 bbox 会误判「字在框内」，
+%      实际笔画已被框左边切断。验收必须做像素级墨迹测量（渲染后统计框内白像素）。
+%   ★ 校准结论（像素实测）：白字节点置于 TikZ (0pt, 8.2pt) —— x 方向**不需补偿**
+%      （墨迹水平本就居中，早先的 -19.6/-9.6 是拿字身盒当墨迹造成的过补偿）；
+%      y 方向 +8.2pt 抵消竖排墨迹垂直偏移。实测墨迹心与框心 dx=0.0 dy=0.0，
+%      四边留白 L/R≈21pt、T/B≈8.5pt，且 21pt > 圆角 4pt，绝不切字越框。
+%   页面 /Rotate 90 后，横长框自然成为竖条、四字竖排一列。
+\newcommand{\shuzanhead}[1]{%
+  \begin{tikzpicture}[baseline={(0,2)}]
+    \fill[sealbrown, rounded corners=6pt]
+      (-76pt,-15pt) rectangle (76pt,15pt);
+    \node[text=white, inner sep=0pt, anchor=center] at (0pt,8.2pt)
+      {\shuzanfont\fontsize{23}{23}\selectfont #1};
+  \end{tikzpicture}%
+}
+
+% 缺字符号 □ 声明为 CJK
+\xeCJKDeclareCharClass{CJK}{"25A1}
+\begin{document}
+
+% ★★ 版心（书口）排布覆写：把书名放到鱼尾之下（2026-10-04）
+%
+%   cls 默认版心自上而下：书名（title 静态框，在鱼尾之上）→ 鱼尾 → 篇名（chapter 动态框）→ 页码
+%   本模板改为：          鱼尾（位置不动）→ 书名 → 篇名 → 页码分割线 → 页码
+%
+%   手法：把 cls 放在 title 静态框里的书名，改放进 chapter 动态框（鱼尾之下）；
+%         title 静态框留空。书名取 \l__zhvt_title_str，即 \title{...} 的第一参数，
+%         所以换书时只改 \title，不必在此重复写书名。
+%
+%   ⚠ 三条必须遵守的写法（2026-10-04 实测）：
+%     ① 汉字必须用 \hbox{...} 包住。flowfram 会把框内容装进一个宽 14.4mm（= 一个 line_sep
+%        = 书口栏宽）的纵向 minipage 并按该宽度折行，而整页靠 PDF /Rotate 90 显示、
+%        框内文字本身不变向 —— 不包 \hbox 时「围炉夜话」4 字会被逐字折成 4 行，
+%        在版面上就成了横排 4 字并横向溢出版框。
+%     ② 竖排下**一个 \hbox 就是一整列**。书名与篇名要同处一列，必须放进同一个 \hbox；
+%        分成两个 \hbox 时，后一个会被当成新的一列、甩到隔壁栏去
+%        （实测「序」跑到书口栏外侧 14.4mm 的正文列上）。中间的 \quad 在框内是横向空白，
+%        显示出来正好是书名与篇名之间的纵向间隔。
+%     ③ ★ 内容盒要写成 **与框等宽的定宽盒** `\hbox to \l__zhvt_shukou_chapter_title_height_dim{…\hfil}`。
+%        实测：chapter 框是把内容盒沿纵向**居中**摆放的，内容宽度一变，书名就跟着漂：
+%        自然宽度的 \hbox（书名 38.4mm）落在 x=157.2mm，加篇名后（57.6mm）落在 x=152.4mm，
+%        目录页（无篇名）与正文页的书名就差半格。做成等宽盒后，无论有没有篇名，
+%        内容固定从框顶起排，实测两页均落在 x=142.8mm，不再漂。
+\ExplSyntaxOn
+% 把书口 chapter 框（书名+篇名）起始位置下移 1 字高，避免 4 字卷名顶到鱼尾
+% ⚠ cls 的 \__zhvt_calculate_dimensions: 在 \AtBeginDocument 里执行，会重算该 dim；
+%   必须把覆写挂到 begin document 之后，否则会被二次覆盖（2026-10-05 实测）。
+% (旧方案已移到导言区，直接修改 chapter 框起始位置)
+% 卷标题命令 #1=书口篇名(鱼尾) #2=正文卷名（含卷序，卷名内空格用 ~）
+%
+% ★★ 目录页两项修订（2026-10-05，愚大人指出）★★
+%   ① 页码起点统一对齐：
+%      原状 —— 目录项写成 \par\hspace{4em}卷名\hspace{4em}页码，页码起点 = 卷名实宽 + 4em。
+%      卷名实宽随字数变：「卷一~梁惠王上」6 字 +~、「卷七~离娄上」5 字 +~，
+%      差 1 个字位 → 卷七~卷十 4 条的页码整体比其余 10 条高 27.21pt（一个字），看着上下不齐。
+%      改法 —— 卷名补全角空格（宽 = 1 字 = 27.215pt）补足到 **7 字符位**再写进目录，
+%      14 条页码起点遂全部落在同一条竖线上（起点对齐；末字随页码字数自然参差）。
+%      ⚠ 只对目录里的副本 \l_tmpc_tl 补，正文卷名仍用 \l_tmpa_tl 原样 —— 正文像素不受影响。
+%   ② 卷名整体上移半字位：前导 \hspace 由 4em 改 3.5em。
+%      实测原状目录块在版框内偏下（天头留白 139.6pt / 地脚留白 110.7pt），
+%      上移 0.5em = 13.6pt 后上下基本均分，视觉居中。
+\NewDocumentCommand { \juan } { mm } {
+	\clearpage
+	\tl_set:Nn \l__zhvt_chapter_title_tl { #1 }
+	\tl_set:Nn \l_tmpa_tl { #2 }
+	\tl_set_eq:NN \l_tmpc_tl \l_tmpa_tl
+	\int_step_inline:nn { 7 - \str_count:n { #2 } }
+	  { \tl_put_right:Nn \l_tmpc_tl { 　 } }
+	\tl_set:Nx \l_tmpb_tl { \zhnum { page } }
+	\tl_put_left:Nn \l_tmpb_tl { \hspace { 4em } }
+	\tl_put_left:Nn \l_tmpb_tl { \l_tmpc_tl }
+	\tl_put_left:Nn \l_tmpb_tl { \par \hspace { 3.5em } }
+	\addtocontents { toc } { \l_tmpb_tl }
+	\skip_horizontal:n { \l__zhvt_font_size_dim * 4 }
+	\l_tmpa_tl
+	\par
+	\thispagestyle { empty }
+}
+\cs_set_protected:Npn \__zhvt_set_shukou_content: {
+	% ★ 鱼尾上方留白（title 静态框）嵌入闲叟钤印：
+	%   整页 /Rotate 90，故此处把图用 \rotatebox{90} 转正为竖章；
+	%   尺寸卡在版心条幅内（书内约 7mm 宽 × 33.8mm 高，留余量不压鱼尾）。
+	\setstaticcontents * { title } {
+		\vbox_to_ht:nn { \l__zhvt_baseline_skip_dim } {
+			\vskip 14.2pt
+			\hbox_to_wd:nn { \l__zhvt_shukou_title_height_dim } {
+				\hfil
+				\rotatebox [ origin = c ] { 90 } { \includegraphics [ width = 7mm , height = 33.8mm ] { yshs.png } }
+				\hfil
+			}
+		}
+	}
+% ★ 版心（书口）统一改法（2026-11-16 愚大人定）：18pt＋框内居中＋书口文字同版框色
+%   ① 原 27.2pt 时 7 字长篇名（如「廉颇蔺相如列传」）末字溢出 chapter 框、压住页码；
+%      改 \fontsize{18pt}{18pt}，前后 \hfil 令字串在框内居中（不随篇名字数漂移）。
+%   ② \vbox{\vskip 8.2pt} 定量下移，抵消缩字号后栏宽方向 8.2pt 上偏（像素实测 y 中心 543.3 = 原版）。
+%      ⚠ \raisebox / \vspace* 在 flowfram 框内无效；换字号须同步换补偿：16pt→10.1、19pt→7.4。
+%   ③ chapter 与 page~number 均置 \color{sealbrown}（HTML 874434），与版框／界行同色；正文仍黑。
+%   ⚠ 页码字位、钤印、鱼尾、界行、正文一律未动；五部合订本同此口径。
+	\setdynamiccontents * { chapter }
+	{ \color{sealbrown} \vbox { \vskip 8.2pt \hbox to \l__zhvt_shukou_chapter_title_height_dim
+		{ \hfil \fontsize{18pt}{18pt}\selectfont \l__zhvt_title_str \quad \l__zhvt_chapter_title_tl \hfil } } }
+	\setdynamiccontents * { page~number } { \color{sealbrown} \vbox { \vskip 10.1pt \hbox to \l__zhvt_shukou_page_number_height_dim { \hfil \fontsize{16pt}{16pt}\selectfont \quad \zhnum { page } \hfil } } }
+}
+\__zhvt_set_shukou_content:
+\ExplSyntaxOff
+
+\maketitle
+
+% 单篇，无多卷目录，不渲染目录页
+
+\juan{郡国二}{志第二十~郡国二}
+\hspace*{2em}平河闲清河赵国勃海右冀州 □颍川郡□十七城。户二十六万三千四百四十。口百四十三万六千五百一十三。 □阳翟□禹所都。有钧台。有高氏亭。有雍氏城。□襄□有养阴里。□襄城□有西不羹。有泛城。有汾丘。有鱼齿山。□昆阳□有湛水。□定陵□有东不羹。□舞阳□邑。□郾□□临颍□□颍阳□□颍阴□有狐宗乡。或曰古狐人亭。有岸亭。□许□□新汲□□覸陵□春秋时曰覸。□长社□有长葛城。有向乡。有蜀城。有蜀津。□阳城□有嵩高山。洧水。颍水出。有铁。有负黍聚。□父城□有应乡。□轮氏□建初四年置。\\
+\hspace*{2em}北征记曰：﹁城在许之南七十里。东有台。高七丈。方五十步。台南有□高二丈。方三十步。即受终之□也。﹂案北征记云是外黄县繁昌城。非也。\\
+\hspace*{2em}孟子曰﹁益避禹之子于箕山之阴﹂。注云嵩高之北。 □汝南郡□\\
+\hspace*{2em}高帝置。雒阳东南六百五十里。三十七城。户四十万四千四百四十八。口二百一十万七百八十八。 □平舆□有沉亭。故国。姬姓。□新阳□侯国。□西平□有铁。有柏亭。故柏国。□上蔡□本蔡国。□南顿□本顿国。□汝阴□本胡国。□汝阳□□新息□侯国。□北宜春□□□强□侯国。□灈阳□□期思□有蒋乡。故蒋国。□阳安□有道亭。故国。□项□□西华□□细阳□□安城□侯国。有武城亭。□吴房□有棠溪亭。□鲖阳□侯国。□慎阳□□慎□\\
+\hspace*{2em}新蔡□有大吕亭。□安阳□侯国。有江亭。故国。嬴姓。□富波□侯国。永元中复。□宜禄□永元中复。□朗陵□侯国。□弋阳□侯国。有黄亭。故黄国。嬴姓。□召陵□有陉亭。有安陵乡。□征羌□侯国。有安陵亭。□思善□侯国。□宋□公国。周名郪丘。汉改为新郪。章帝建初四年徙宋公于此。有繁阳亭。□曪信□侯国。有赖亭。故国。□原鹿□侯国。□定颍□侯国。□固始□侯国。故寝也。光武中兴更名。有寝丘。□山桑□侯国。故属沛。有下城父聚。有垂惠聚。□城父□故属沛。春秋时曰夷。有章华台。\\
+\hspace*{2em}□梁国□\\
+\hspace*{2em}秦砀郡。高帝改。其三县。元和元年属。雒阳东南八百五十里。九城。户八万三千三百。口四十三万一千二百八十三。 □下邑□□睢阳□本宋国阏伯墟。有卢门亭。有鱼门。有阳梁聚。□虞□有空桐地。有桐地。有桐亭。有纶城。少康邑。□砀□山出文石。□蒙□\\
+\hspace*{2em}有蒙泽。□谷熟□有新城。有邳亭。□覸□故属陈留。□宁陵□故属陈留。有葛乡。故葛伯国。□薄□故属山阳。汤所都。\\
+\hspace*{2em}□沛国□\\
+\hspace*{2em}秦泗水郡。高帝改。雒阳东南千二百里。二十一城。户二十万四百九十五。口二十五万一千三百九十三。 □相□□萧□本国。\\
+\hspace*{2em}□沛□有泗水亭。□丰□西有大泽。高祖斩白蛇于此。有枌榆亭。\\
+\hspace*{2em}□酇□有鄍聚。□谷阳□\\
+\hspace*{2em}谯□刺史治。□洨□有垓下聚。□蕲□有大泽乡。陈涉起此。□铚□\\
+\hspace*{2em}郸□\\
+\hspace*{2em}建平□\\
+\hspace*{2em}临睢□故芒。光武更名。□竹邑□侯国。故竹。□公丘□本滕国。□龙亢□□向□本国。□符离□\\
+\hspace*{2em}虹□□太丘□\\
+\hspace*{2em}杼秋□故属梁国。有澶渊聚。  □陈国□\\
+\hspace*{2em}高帝置为淮阳。章和二年改。雒阳东南七百里。九城。户十一万二千六百五十三。口百五十四万七千五百七十二。 □陈□□阳夏□有固陵聚。□宁平□\\
+\hspace*{2em}苦□春秋时曰相。有赖乡。□柘□\\
+\hspace*{2em}新平□\\
+\hspace*{2em}扶乐□\\
+\hspace*{2em}武平□□长平□故属汝南。有辰亭。有赭丘城。\\
+\hspace*{2em}﹁邛地在县北。防亭在焉。诗曰：﹁邛有旨苕。防有鹊巢。﹂﹂\\
+\hspace*{2em}□鲁国□\\
+\hspace*{2em}秦薛郡。高后改。本属徐州。光武改属豫州。六城。户七万八千四百四十七。口四十一万一千五百九十。 □鲁□国。古奄国。有大庭氏库。有铁。有阙里。孔子所居。有牛首亭。有五父衢。□驺□本邾国。□蕃□有南梁水。□薛□本国。六国时曰徐州。□卞□有盗泉。有郚乡城。□汶阳□ ﹁蔽芾甘棠。勿翦勿伐。况见圣人庙乎！﹂遂躬留治之。周观舆服之在焉。自仲尼以来。莫之开也。意发视之。得古文策书。曰﹁乱吾书。董仲舒。治吾堂。\\
+\hspace*{2em}钟离意。璧有七。张伯盗一。﹂意寻案未了。而卒张伯者。治中庭。治地得六璧。上之。意曰：﹁此有七。何以不遂？﹂伯惧。探璧怀中。鲁咸以为神。﹂意别传曰：﹁意省堂有孔子小车乘。皆朽败。意自粜俸雇漆胶之直。请鲁民治之。及护几席□履。后得瓮中素书。曰﹁护吾履。钟离意﹂。﹂又礼记矍相之圃亦在城中西南。近孔子庙。而仲尼墓在鲁城门北便之外泗水上。去城一里。葬地盖一顷。墓坟南北十步。东西十三步。高一丈二尺。\\
+\hspace*{2em}墓前有瓴甓为祠□。方六尺。与地平。茔中异木以百数。鲁人莫能识也。皇览曰：﹁孔子本无祠堂。茔中不生荆棘及刺人草。伯鱼頉在孔子頉东。与孔子頉并。大小相望。子思頉在孔子頉南。﹂案：今墓书孙在祖前。谓此为骄孙祔。\\
+\hspace*{2em}高帝置。雒阳东北七百里。十五城。户十二万九千三百一十。口六十九万五千六百六。\\
+\hspace*{2em}□邺□有故大河。有滏水。有污水。有污城。有平阳城。\\
+\hspace*{2em}有武城。有九侯城。□繁阳□\\
+\hspace*{2em}内黄□清河水出。有羛阳聚。有黄泽。□魏□\\
+\hspace*{2em}元城□五鹿墟。故沙鹿。有沙亭。□黎阳□□阴安□邑。□馆陶□\\
+\hspace*{2em}清渊□\\
+\hspace*{2em}平恩□\\
+\hspace*{2em}沙□侯国。□斥丘□有葛。□武安□有铁。□曲梁□侯国。故属广平。有鸡泽。□梁期□\\
+\hspace*{2em}□钜鹿郡□\\
+\hspace*{2em}秦置。建武十三年省广平国。以其县属。雒阳北千一百里。十五城。户十万九千五百一十七。口六十万二千九十六。 □廮陶□有薄落亭。\\
+\hspace*{2em}□钜鹿□故大鹿。有大陆泽。□杨氏□\\
+\hspace*{2em}鄡□\\
+\hspace*{2em}下曲阳□有鼓聚。故翟鼓子国。有昔阳亭。□任□\\
+\hspace*{2em}南和□\\
+\hspace*{2em}广平□\\
+\hspace*{2em}斥章□\\
+\hspace*{2em}广宗□\\
+\hspace*{2em}曲周□\\
+\hspace*{2em}列人□\\
+\hspace*{2em}广年□\\
+\hspace*{2em}平乡□\\
+\hspace*{2em}南□□\\
+\hspace*{2em}□常山国□\\
+\hspace*{2em}高帝置。建武十三年省真定国。以其县属。十三城。户九万七千五百。口六十三万一千一百八十四。\\
+\hspace*{2em}□元氏□□高邑□故鄗。光武更名。刺史治。有千秋亭。五成陌。光武即位于此矣。□都乡□侯国。有铁。□南行唐□有石臼谷。□房子□赞皇山。济水所出。□平棘□有塞。□栾城□□九门□□灵寿□韂水出。□蒲吾□□井陉□\\
+\hspace*{2em}真定□\\
+\hspace*{2em}上艾□故属太原。\\
+\hspace*{2em}□中山国□\\
+\hspace*{2em}高祖置。雒阳北一千四百里。十三城。户九万七千四百一十二。口六十五万八千一百九十五。 □卢奴□\\
+\hspace*{2em}北平□有铁。母□\\
+\hspace*{2em}毋极□\\
+\hspace*{2em}新市□有鲜虞亭。故国。子姓。□望都□□唐□有中人亭。有左人乡。□安国□\\
+\hspace*{2em}安□□本安险。章帝更名。\\
+\hspace*{2em}□汉昌□本苦陉。章帝更名。□蠡吾□侯国。故属涿。□上曲阳□故属常山。\\
+\hspace*{2em}恒山在西北。□蒲阴□本曲逆。章帝更名。有阳城。□广昌□故属代郡。\\
+\hspace*{2em}□安平国□\\
+\hspace*{2em}故信都。高帝置。明帝名乐成。延光元年改。雒阳北二千里。十三城。户九万一千四百四十。口六十五万五千一百一十八。 □信都□有绛水。呼沱河。□阜城□故昌城。□南宫□\\
+\hspace*{2em}扶柳□\\
+\hspace*{2em}下博□\\
+\hspace*{2em}武邑□\\
+\hspace*{2em}观津□□经□西有漳水。津名薄落津。□堂阳□故属钜鹿。□武遂□故属河闲。□饶阳□故名饶。属涿。有无蒌亭。□安平□故属涿。□南深□\\
+\hspace*{2em}国□\\
+\hspace*{2em}泽□\\
+\hspace*{2em}故属涿。 □河闲国□\\
+\hspace*{2em}文帝置。世祖省属信都。和帝永元三十一城。户九万三千七百五十四。口六十三万四千四百二十一。\\
+\hspace*{2em}□乐成□弓高□\\
+\hspace*{2em}易□故属涿。□武垣□故属涿。□中水□故属涿。□鄚□故属涿。□高阳□故属涿。有葛城。□文安□故属勃海。□束州□故属勃海。□成平□故属勃海。□东平舒□故属勃海。\\
+\hspace*{2em}□清河国□\\
+\hspace*{2em}高帝置。桓帝建和二年改为甘陵。雒阳北千二百八十里。七城。户十二万三千九百六十四。口七十六万四百一十八。 □甘陵□故厝。安帝更名。□贝丘□\\
+\hspace*{2em}东武□\\
+\hspace*{2em}成□\\
+\hspace*{2em}城□\\
+\hspace*{2em}□鄃□\\
+\hspace*{2em}灵□和帝永元九年复。\\
+\hspace*{2em}□绎幕□\\
+\hspace*{2em}广川□故属信都。有棘津城。\\
+\hspace*{2em}□赵国□\\
+\hspace*{2em}秦邯郸郡。高帝改名。雒阳北千一百里。五城。户三万二千七百一十九。口十八万八千三百八十一。 □邯郸□有丛台。□易阳□□襄国□本邢国。秦为信都。项羽更名。有□台。有苏人亭。□柏人□\\
+\hspace*{2em}中丘□\\
+\hspace*{2em}□勃海郡□\\
+\hspace*{2em}高帝置。雒阳北千六百里。八城。户十三万二千三百八十九。口百一十万六千五百。 □南皮□\\
+\hspace*{2em}高城□侯国。□重合□侯国。□浮阳□侯国。□东光□□武□\\
+\hspace*{2em}阳信□延光元年复。□修□故属信都。\par
+\end{document}
