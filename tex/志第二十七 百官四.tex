@@ -1,0 +1,222 @@
+\documentclass{zhvt-classic}
+
+% 使用本地源流明体（GenRyuMin2 TW）按文件路径加载，不依赖系统字体名
+% 版框（内框／界栏／书口侧栏／鱼尾）改用与版心印章同一印泥棕色：
+%   印章图片 yshs.png 实色 = RGB(135,68,52) = HTML 874434
+\usepackage{xcolor}
+\usepackage{tikz}
+% xcolor 与 l3color 是两套色彩注册表，需各注册同名 sealbrown：
+%   xcolor 版 → 供 TikZ/pgf 的 fill= 读取；
+%   L3 版     → 供 cls 版框 \color_stroke:n 读取。
+\definecolor{sealbrown}{HTML}{874434}
+\ExplSyntaxOn
+\color_set:nnn { sealbrown } { HTML } { 874434 }
+\ExplSyntaxOff
+
+\zhvtset{
+  grid color       = sealbrown,
+  main font        = GenRyuMin2TW-SB,
+  main font path   = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+jiazhu font      = GenRyuMin2TW-M,
+  jiazhu font path = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+  % 页码框容纳 4 字：正常页「九十七」+前置空 1 格=4 行恰好；
+  % 100+ 页「一百零一」共 5 行超出，末字「一/二/三」被框裁掉（2026-10-04 实测），故放宽到 5
+  shukou page number chars = 5,
+  % 书口书名框高从默认 6 字减到 4 字，把省出的 2 字高拨给 chapter 框，
+  % 使 6 字书名+卷名放进 9 字高的 chapter 框后不再压线（2026-10-05）
+  shukou title chars = 4,
+}
+
+\title{后汉书}[百官四]
+\author{南朝宋·范晔}
+\maker{闲叟漫记·重製}
+
+% ★ 修正书口卷名位置：chapter 框起始位置改回 cls 默认值，避免全局影响。
+%   只在每个卷首页通过 \juan 命令里的空命令微调该页位置（安全，不会跨页污染）。
+\ExplSyntaxOn
+\AtBeginDocument{
+  \dim_set:Nn \l__zhvt_shukou_chapter_title_start_dim
+    { \l__zhvt_shukou_title_height_dim + \l__zhvt_font_size_dim * 2 }
+  \dim_set:Nn \l__zhvt_shukou_page_number_start_dim
+    { \l__zhvt_shukou_chapter_title_start_dim + \l__zhvt_shukou_chapter_title_height_dim }
+}
+\ExplSyntaxOff
+
+% ★ 述赞样式：题头“索隐述赞”四字用黑体（simhei，与正文宋体/仿宋区分）+ 圆角棕框反白；
+%   正文韵文按最初要求用仿宋（simfang），整体缩小字号（21pt）以便每四句单独成列、居列中。
+%   ⚠ 竖排关键：自定义字体家族必须带 RawFeature={vertical:+vert}（仅 +vert）。
+%      simhei 若加 +vhal 会整体加载失败回退成仿宋；simfang 同理只用 +vert。
+\newCJKfontfamily{\shuzanfont}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simhei.ttf}
+\newCJKfontfamily{\shuzanbody}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simfang.ttf}
+% 圆角方框题头（2026-11-08 三次修正 · 定稿：字不得越框、不得有重影、墨迹真居中）：
+%   ★ 弃用「隐形棕字节点 + 偏移 fill + 白字」三步法：text=sealbrown 的棕字层并非真隐形，
+%     露出框外的部分会在白底上显出淡影，视觉上就是「反白字超出底纹」。
+%   ★ 改用「定尺寸框 + 单层白字」：框 132pt × 38pt（绝对坐标），圆角 4pt。
+%   ★★ 最大陷阱：pymupdf 的 span bbox 是 **advance 字身盒**，而 simhei 竖排替换字形
+%      (vert) 的**实际墨迹相对字身盒整体左偏约 18pt**。只看 bbox 会误判「字在框内」，
+%      实际笔画已被框左边切断。验收必须做像素级墨迹测量（渲染后统计框内白像素）。
+%   ★ 校准结论（像素实测）：白字节点置于 TikZ (0pt, 8.2pt) —— x 方向**不需补偿**
+%      （墨迹水平本就居中，早先的 -19.6/-9.6 是拿字身盒当墨迹造成的过补偿）；
+%      y 方向 +8.2pt 抵消竖排墨迹垂直偏移。实测墨迹心与框心 dx=0.0 dy=0.0，
+%      四边留白 L/R≈21pt、T/B≈8.5pt，且 21pt > 圆角 4pt，绝不切字越框。
+%   页面 /Rotate 90 后，横长框自然成为竖条、四字竖排一列。
+\newcommand{\shuzanhead}[1]{%
+  \begin{tikzpicture}[baseline={(0,2)}]
+    \fill[sealbrown, rounded corners=6pt]
+      (-76pt,-15pt) rectangle (76pt,15pt);
+    \node[text=white, inner sep=0pt, anchor=center] at (0pt,8.2pt)
+      {\shuzanfont\fontsize{23}{23}\selectfont #1};
+  \end{tikzpicture}%
+}
+
+% 缺字符号 □ 声明为 CJK
+\xeCJKDeclareCharClass{CJK}{"25A1}
+\begin{document}
+
+% ★★ 版心（书口）排布覆写：把书名放到鱼尾之下（2026-10-04）
+%
+%   cls 默认版心自上而下：书名（title 静态框，在鱼尾之上）→ 鱼尾 → 篇名（chapter 动态框）→ 页码
+%   本模板改为：          鱼尾（位置不动）→ 书名 → 篇名 → 页码分割线 → 页码
+%
+%   手法：把 cls 放在 title 静态框里的书名，改放进 chapter 动态框（鱼尾之下）；
+%         title 静态框留空。书名取 \l__zhvt_title_str，即 \title{...} 的第一参数，
+%         所以换书时只改 \title，不必在此重复写书名。
+%
+%   ⚠ 三条必须遵守的写法（2026-10-04 实测）：
+%     ① 汉字必须用 \hbox{...} 包住。flowfram 会把框内容装进一个宽 14.4mm（= 一个 line_sep
+%        = 书口栏宽）的纵向 minipage 并按该宽度折行，而整页靠 PDF /Rotate 90 显示、
+%        框内文字本身不变向 —— 不包 \hbox 时「围炉夜话」4 字会被逐字折成 4 行，
+%        在版面上就成了横排 4 字并横向溢出版框。
+%     ② 竖排下**一个 \hbox 就是一整列**。书名与篇名要同处一列，必须放进同一个 \hbox；
+%        分成两个 \hbox 时，后一个会被当成新的一列、甩到隔壁栏去
+%        （实测「序」跑到书口栏外侧 14.4mm 的正文列上）。中间的 \quad 在框内是横向空白，
+%        显示出来正好是书名与篇名之间的纵向间隔。
+%     ③ ★ 内容盒要写成 **与框等宽的定宽盒** `\hbox to \l__zhvt_shukou_chapter_title_height_dim{…\hfil}`。
+%        实测：chapter 框是把内容盒沿纵向**居中**摆放的，内容宽度一变，书名就跟着漂：
+%        自然宽度的 \hbox（书名 38.4mm）落在 x=157.2mm，加篇名后（57.6mm）落在 x=152.4mm，
+%        目录页（无篇名）与正文页的书名就差半格。做成等宽盒后，无论有没有篇名，
+%        内容固定从框顶起排，实测两页均落在 x=142.8mm，不再漂。
+\ExplSyntaxOn
+% 把书口 chapter 框（书名+篇名）起始位置下移 1 字高，避免 4 字卷名顶到鱼尾
+% ⚠ cls 的 \__zhvt_calculate_dimensions: 在 \AtBeginDocument 里执行，会重算该 dim；
+%   必须把覆写挂到 begin document 之后，否则会被二次覆盖（2026-10-05 实测）。
+% (旧方案已移到导言区，直接修改 chapter 框起始位置)
+% 卷标题命令 #1=书口篇名(鱼尾) #2=正文卷名（含卷序，卷名内空格用 ~）
+%
+% ★★ 目录页两项修订（2026-10-05，愚大人指出）★★
+%   ① 页码起点统一对齐：
+%      原状 —— 目录项写成 \par\hspace{4em}卷名\hspace{4em}页码，页码起点 = 卷名实宽 + 4em。
+%      卷名实宽随字数变：「卷一~梁惠王上」6 字 +~、「卷七~离娄上」5 字 +~，
+%      差 1 个字位 → 卷七~卷十 4 条的页码整体比其余 10 条高 27.21pt（一个字），看着上下不齐。
+%      改法 —— 卷名补全角空格（宽 = 1 字 = 27.215pt）补足到 **7 字符位**再写进目录，
+%      14 条页码起点遂全部落在同一条竖线上（起点对齐；末字随页码字数自然参差）。
+%      ⚠ 只对目录里的副本 \l_tmpc_tl 补，正文卷名仍用 \l_tmpa_tl 原样 —— 正文像素不受影响。
+%   ② 卷名整体上移半字位：前导 \hspace 由 4em 改 3.5em。
+%      实测原状目录块在版框内偏下（天头留白 139.6pt / 地脚留白 110.7pt），
+%      上移 0.5em = 13.6pt 后上下基本均分，视觉居中。
+\NewDocumentCommand { \juan } { mm } {
+	\clearpage
+	\tl_set:Nn \l__zhvt_chapter_title_tl { #1 }
+	\tl_set:Nn \l_tmpa_tl { #2 }
+	\tl_set_eq:NN \l_tmpc_tl \l_tmpa_tl
+	\int_step_inline:nn { 7 - \str_count:n { #2 } }
+	  { \tl_put_right:Nn \l_tmpc_tl { 　 } }
+	\tl_set:Nx \l_tmpb_tl { \zhnum { page } }
+	\tl_put_left:Nn \l_tmpb_tl { \hspace { 4em } }
+	\tl_put_left:Nn \l_tmpb_tl { \l_tmpc_tl }
+	\tl_put_left:Nn \l_tmpb_tl { \par \hspace { 3.5em } }
+	\addtocontents { toc } { \l_tmpb_tl }
+	\skip_horizontal:n { \l__zhvt_font_size_dim * 4 }
+	\l_tmpa_tl
+	\par
+	\thispagestyle { empty }
+}
+\cs_set_protected:Npn \__zhvt_set_shukou_content: {
+	% ★ 鱼尾上方留白（title 静态框）嵌入闲叟钤印：
+	%   整页 /Rotate 90，故此处把图用 \rotatebox{90} 转正为竖章；
+	%   尺寸卡在版心条幅内（书内约 7mm 宽 × 33.8mm 高，留余量不压鱼尾）。
+	\setstaticcontents * { title } {
+		\vbox_to_ht:nn { \l__zhvt_baseline_skip_dim } {
+			\vskip 14.2pt
+			\hbox_to_wd:nn { \l__zhvt_shukou_title_height_dim } {
+				\hfil
+				\rotatebox [ origin = c ] { 90 } { \includegraphics [ width = 7mm , height = 33.8mm ] { yshs.png } }
+				\hfil
+			}
+		}
+	}
+% ★ 版心（书口）统一改法（2026-11-16 愚大人定）：18pt＋框内居中＋书口文字同版框色
+%   ① 原 27.2pt 时 7 字长篇名（如「廉颇蔺相如列传」）末字溢出 chapter 框、压住页码；
+%      改 \fontsize{18pt}{18pt}，前后 \hfil 令字串在框内居中（不随篇名字数漂移）。
+%   ② \vbox{\vskip 8.2pt} 定量下移，抵消缩字号后栏宽方向 8.2pt 上偏（像素实测 y 中心 543.3 = 原版）。
+%      ⚠ \raisebox / \vspace* 在 flowfram 框内无效；换字号须同步换补偿：16pt→10.1、19pt→7.4。
+%   ③ chapter 与 page~number 均置 \color{sealbrown}（HTML 874434），与版框／界行同色；正文仍黑。
+%   ⚠ 页码字位、钤印、鱼尾、界行、正文一律未动；五部合订本同此口径。
+	\setdynamiccontents * { chapter }
+	{ \color{sealbrown} \vbox { \vskip 8.2pt \hbox to \l__zhvt_shukou_chapter_title_height_dim
+		{ \hfil \fontsize{18pt}{18pt}\selectfont \l__zhvt_title_str \quad \l__zhvt_chapter_title_tl \hfil } } }
+	\setdynamiccontents * { page~number } { \color{sealbrown} \vbox { \vskip 10.1pt \hbox to \l__zhvt_shukou_page_number_height_dim { \hfil \fontsize{16pt}{16pt}\selectfont \quad \zhnum { page } \hfil } } }
+}
+\__zhvt_set_shukou_content:
+\ExplSyntaxOff
+
+\maketitle
+
+% 单篇，无多卷目录，不渲染目录页
+
+\juan{百官四}{志第二十七~百官四}
+\hspace*{2em}尉北\\
+\hspace*{2em}军中候司隶校尉执金吾一人。中二千石。本注曰：掌宫外戒司非常水火之事。月三绕行宫外。及主兵器。吾犹御也。丞一人。比千石。缇骑二百人。本注曰：无秩。比吏食奉。\\
+\hspace*{2em}c右属执金吾。本注曰：本有式道。左右中候三人。六百石。车驾出。掌在前清道。还持麾至宫门。宫门乃开。中兴但一人。又不常置。每出。以郎兼式道候。事已罢。不复属执金吾。又省中垒。寺互。都船令。丞。尉及左右京辅都尉。\\
+\hspace*{2em}太子太傅一人。中二千石。本注曰：职掌辅导太子。礼如师。不领官属。\\
+\hspace*{2em}太长秋一人。二千石。本注曰：承秦将行。宦者。景帝更为大长秋。或用士人。\\
+\hspace*{2em}中兴常用宦者。职掌奉宣中宫命。凡给赐宗亲。及宗亲当谒见者关通之。中宫出则从。丞一人。六百石。本注曰：宦者。\\
+\hspace*{2em}中宫仆一人。千石。本注曰：宦者。主驭。本注曰：太仆。秩二千石。中兴省﹁太﹂。减秩千石。以属长秋。\\
+\hspace*{2em}中宫谒者令一人。六百石。本注曰：宦者。中宫谒者三人。四百石。本注曰：\\
+\hspace*{2em}宦者。主报中章。\\
+\hspace*{2em}中宫尚书五人。六百石。本注曰：宦者。主中文书。\\
+\hspace*{2em}中宫私府令一人。六百石。本注曰：宦者。主中藏币帛诸物。裁衣被补浣者皆主之。丞一人。本注曰：宦者。\\
+\hspace*{2em}中宫永巷令一人。六百石。本注曰：宦者。主宫人。丞一人。本注曰：宦者。\\
+\hspace*{2em}中宫黄门□从仆射一人。六百石。本注曰：宦者。主中黄门□从。\\
+\hspace*{2em}中宫署令一人。六百石。本注曰：宦者。主中宫清署天子数。女骑六人。丞。复道丞各一人。本注曰：宦者。复道丞主中阁道。\\
+\hspace*{2em}中宫药长一人。四百石。本注曰：宦者。\\
+\hspace*{2em}c右属大长秋。本注曰：承秦。有詹事一人。位在长秋上。亦宦者。主中诸官。成帝省之。以其职并长秋。是后皇后当法驾出。则中谒。中宦者职吏权兼詹事奉引。讫罢。宦者诛后。尚书选兼职吏一人奉引云。其中长信。长乐宫者。置少府一人。职如长秋。及余吏皆以宫名为号。员数秩次如中宫。本注曰：帝祖母称长信宫。故有长信少府。长乐少府。位在长秋上。及职吏皆宦者。秩次如中宫。长乐又有韂尉。仆为太仆。皆二千石。在少府上。其崩则省。不常置。\\
+\hspace*{2em}太子少傅。二千石。本注曰：亦以辅导为职。悉主太子官属。\\
+\hspace*{2em}太子率更令一人。千石。本注曰：主庶子。舍人更直。职似光禄。\\
+\hspace*{2em}太子庶子。四百石。本注曰：无员。如三署中郎。\\
+\hspace*{2em}太子舍人。二百石。本注曰：无员。更直宿韂。如三署郎中。\\
+\hspace*{2em}太子家令一人。千石。本注曰：主仓谷饮食。职似司农。少府。\\
+\hspace*{2em}太子仓令一人。六百石。本注曰：主仓谷。\\
+\hspace*{2em}太子食官令一人。六百石。本注曰：主饮食。\\
+\hspace*{2em}太子仆一人。千石。本注曰：主车马。职如太仆。\\
+\hspace*{2em}太子厩长一人。四百石。本注曰：主车马。\\
+\hspace*{2em}太子门大夫。六百石。本注曰：旧注云职比郎将。旧有左右户将。别主左右户直郎。建武以来省之。\\
+\hspace*{2em}太子中庶子。六百石。本注曰：员五人。职如侍中。\\
+\hspace*{2em}太子洗马。比六百石。本注曰：旧注云员十六人。职如谒者。太子出。则当直者在前导威仪。\\
+\hspace*{2em}太子中盾一人。四百石。本注曰：主周韂徼循。\\
+\hspace*{2em}太子韂率一人。四百石。本注曰：主门韂士。\\
+\hspace*{2em}c右属太子少傅。本注曰：凡初即位。未有太子。官属皆罢。唯舍人不省。领属少府。\\
+\hspace*{2em}将作大匠一人。二千石。本注曰：承秦。曰将作少府。景帝改为将作大匠。\\
+\hspace*{2em}掌修作宗庙。路寝。宫室。陵园木土之功。并树桐梓之类列于道侧。丞一人。六百石。\\
+\hspace*{2em}左校令一人。六百石。本注曰：掌左工徒。丞一人。\\
+\hspace*{2em}右校令一人。六百石。本注曰：掌右工徒。丞一人。\\
+\hspace*{2em}c右属将作大匠。\\
+\hspace*{2em}城门校尉一人。比二千石。本注曰：掌雒阳城门十二所。\\
+\hspace*{2em}司马一人。千石。本注曰：主兵。城门每门候一人。六百石。本注曰：\\
+\hspace*{2em}雒阳城十二门。其正南一门曰平城门。北宫门。属卫尉。其余上西门。\\
+\hspace*{2em}雍门。广阳门。津门。\\
+\hspace*{2em}小苑门。开阳门。秏门。中东门。上东门。谷门。\\
+\hspace*{2em}夏门。凡十二门。 ﹁平城司午。厥位处中。﹂古今注曰：﹁建武十四年九月开平城门。﹂ c右属城门校尉。\\
+\hspace*{2em}北军中候一人。六百石。本注曰：掌监五营。\\
+\hspace*{2em}屯骑校尉一人。比二千石。本注曰：掌宿卫兵。司马一人。千石。\\
+\hspace*{2em}越骑校尉一人。比二千石。本注曰：掌宿卫兵。司马一人。千石。\\
+\hspace*{2em}步兵校尉一人。比二千石。本注曰：掌宿卫兵。司马一人。千石。\\
+\hspace*{2em}长水校尉一人。比二千石。本注曰：掌宿卫兵。司马。胡骑司马各一人。千石。本注曰：掌宿卫。主乌桓骑。\\
+\hspace*{2em}射声校尉一人。比二千石。本注曰：掌宿卫兵。司马一人。千石。\\
+\hspace*{2em}c右属北军中候。本注曰：旧有中垒校尉。领北军营垒之事。有胡骑。虎贲校尉。皆武帝置。中兴省中垒。但置中候。以监五营。胡骑并长水。虎贲主轻车。并射声。\\
+\hspace*{2em}c凡中二千石。丞比千石。真二千石。丞。长史六百石。比二千石。丞比六百石。令。相千石。丞。尉四百石；其六百石。丞。尉三百石。长。相四百石及三百石。丞。尉皆二百石。诸侯。公主家丞。秩皆比百石。诸边鄣塞尉。诸陵校尉长。皆二百石。有常例者不署秩。\\
+\hspace*{2em}司隶校尉一人。比二千石。本注曰：孝武帝初置。持节。掌察举百官以下。及京师近郡犯法者。元帝去节。成帝省。建武中复置。并领一州。\\
+\hspace*{2em}从事史十二人。本注曰：都官从事。主察举百官犯法者。功曹从事。主州选署及觽事。别驾从事。校尉行部则奉引。录觽事。簿曹从事。主财谷簿书。其有军事。则置兵曹从事。主兵事。其余部郡国从事。每郡国各一人。主督促文书。察举非法。皆州自辟除。故通为百石云。假佐二十五人。本注曰：主簿录合下事。省文书。\\
+\hspace*{2em}门亭长主州正。门功曹书佐主选用。孝经师主监试经。月令师主时节祠祀。律令师主平法律。簿曹书佐主簿书。其余都官书佐及每郡国。各有典郡书佐一人。各主一郡文书。以郡吏补。岁满一更。司隶所部郡七。\\
+\hspace*{2em}河南尹一人。主京都。特奉朝请。其京兆尹。左冯翊。右扶风三人。汉初都长安。皆秩中二千石。谓之三辅。中兴都雒阳。更以河南郡为尹。以三辅陵庙所在。不改其号。但减其秩。其余弘农。河内。河东三郡。其置尹。冯翊。扶风及太守丞奉之本位。在地理志。\par
+\end{document}
